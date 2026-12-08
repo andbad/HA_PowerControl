@@ -96,6 +96,55 @@ class TestPerLoadSensors:
         assert "auto_restart" in attrs
         assert "is_suspended" in attrs
 
+    async def test_per_load_sensor_identifies_its_load(
+        self, hass, setup_integration
+    ):
+        """Per-load sensor must say which load sits at its position."""
+        _, coordinator, entry = setup_integration
+        load = coordinator.loads[0]
+        state = hass.states.get(f"sensor.power_control_{load.name.lower()}_suspended_power")
+        assert state is not None
+        attrs = state.attributes
+        assert attrs["load_name"] == load.name
+        assert attrs["priority"] == 1
+        assert attrs["load_count"] == len(coordinator.loads)
+        assert attrs["switch"] == load.switch
+        assert attrs["power_sensor"] == load.power_sensor
+        assert attrs["min_off_sec"] == 0
+
+    async def test_per_load_sensor_follows_move_load(
+        self, hass, setup_integration
+    ):
+        """After move_load the sensor at position 0 must describe the new load."""
+        _, coordinator, _ = setup_integration
+        first, second = coordinator.loads[0], coordinator.loads[1]
+        entity_id = f"sensor.power_control_{first.name.lower()}_suspended_power"
+
+        await hass.services.async_call(
+            "power_control", "move_load", {"load_index": 0, "direction": "down"}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+        attrs = hass.states.get(entity_id).attributes
+        assert attrs["load_name"] == second.name
+        assert attrs["switch"] == second.switch
+        assert attrs["priority"] == 1
+
+    async def test_current_power_exposes_saved_thresholds(
+        self, hass, setup_integration
+    ):
+        """Saved thresholds stay visible while a runtime override is active."""
+        _, coordinator, entry = setup_integration
+        coordinator.set_thresholds(5000, 4500)
+        coordinator.publish_current_state()
+        await hass.async_block_till_done()
+
+        attrs = hass.states.get("sensor.power_control_current_power").attributes
+        assert attrs["cfg_threshold_immediate"] == entry.data["threshold_immediate"]
+        assert attrs["cfg_threshold_delayed"] == entry.data["threshold_delayed"]
+        assert attrs["cfg_global_power_sensor"] == entry.data["global_power_sensor"]
+        assert float(hass.states.get("sensor.power_control_immediate_threshold").state) == 5000
+
     async def test_per_load_sensor_suspended_starts_zero(
         self, hass, setup_integration
     ):

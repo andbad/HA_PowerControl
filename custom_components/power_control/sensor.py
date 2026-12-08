@@ -29,6 +29,7 @@ from .const import (
     CONF_WAIT_BETWEEN_STARTS_MIN,
     CONF_WAIT_BEFORE_START_MIN,
     CONF_NOTIFY_ENTITY,
+    CONF_GLOBAL_POWER_SENSOR,
 )
 from .coordinator import PowerControlCoordinator, PowerControlData
 
@@ -174,6 +175,11 @@ class PowerControlSensor(
         attrs["cfg_wait_before_start_min"]  = self.coordinator._get_conf(CONF_WAIT_BEFORE_START_MIN, 0)
         attrs["cfg_wait_between_starts_min"]= self.coordinator._get_conf(CONF_WAIT_BETWEEN_STARTS_MIN, 0)
         attrs["cfg_notify_entity"]          = self.coordinator._get_conf(CONF_NOTIFY_ENTITY, "")
+        # Saved thresholds: the threshold sensors show the effective value,
+        # which a set_thresholds override can change at runtime.
+        attrs["cfg_threshold_immediate"]    = self.coordinator._get_conf(CONF_THRESHOLD_IMMEDIATE, 0)
+        attrs["cfg_threshold_delayed"]      = self.coordinator._get_conf(CONF_THRESHOLD_DELAYED, 0)
+        attrs["cfg_global_power_sensor"]    = self.coordinator._get_conf(CONF_GLOBAL_POWER_SENSOR, "")
         if self.coordinator.data is not None:
             for i, load in enumerate(self.coordinator.data.loads):
                 attrs[f"load_{i}_suspended_w"] = load.suspended_power
@@ -252,6 +258,14 @@ class PowerControlLoadSensor(
         load = loads[self._load_index]
         return {
             "load_index": self._load_index,
+            # Which load sits at this position: lets a custom dashboard render
+            # the priority list live, without being regenerated after move_load.
+            "load_name": load.name,
+            "priority": self._load_index + 1,
+            "load_count": len(loads),
+            "switch": load.switch,
+            "power_sensor": load.power_sensor,
+            "min_off_sec": load.min_off_sec,
             "current_power_w": load.current_power,
             "switch_state": load.switch_state,
             "auto_restart": load.auto_restart,
