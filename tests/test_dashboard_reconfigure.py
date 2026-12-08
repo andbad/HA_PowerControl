@@ -55,3 +55,23 @@ class TestDashboardRebuildOnReconfigure:
         ) as mock_rebuild:
             await _async_update_listener(hass, entry)
             mock_rebuild.assert_not_called()
+
+
+class TestDashboardRebuildOnMoveLoad:
+    @pytest.mark.asyncio
+    async def test_move_load_rebuilds_dashboard_once(
+        self, hass, enable_custom_integrations
+    ):
+        """move_load must not rebuild on its own: the update listener does it."""
+        entry = await _setup(hass, enable_custom_integrations, user_controlled=False)
+
+        with patch(
+            "custom_components.power_control.async_rebuild_dashboard"
+        ) as mock_rebuild:
+            await hass.services.async_call(
+                DOMAIN, "move_load", {"load_index": 0, "direction": "down"}, blocking=True
+            )
+            await hass.async_block_till_done()
+            mock_rebuild.assert_called_once()
+
+        assert [l["name"] for l in entry.data["loads"]][:2] == ["Lavastoviglie", "Lavatrice"]
