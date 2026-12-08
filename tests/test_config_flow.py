@@ -350,6 +350,35 @@ class TestOptionsFlowFixes:
         assert entity_id_at(0) == id_1
         assert entity_id_at(1) == id_0
 
+    async def test_options_flow_clears_optional_fields(
+        self, hass, setup_integration
+    ):
+        """Clearing global_power_sensor / notify_entity must persist as ''.
+
+        HA omits an emptied optional field from user_input, so the previous
+        value used to survive the options flow.
+        """
+        hass, _, entry = setup_integration
+        hass.config_entries.async_update_entry(
+            entry,
+            data={
+                **entry.data,
+                "global_power_sensor": "sensor.potenza_totale",
+                "notify_entity": "notify.casa",
+            },
+        )
+
+        result = await self._run_options_flow(
+            hass, entry,
+            global_data=GLOBAL_STEP_DATA,  # both optional fields omitted
+            num_loads=3,
+            loads_data=[{**LOAD_DATA, "name": f"Carico {i + 1}"} for i in range(3)],
+        )
+
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert entry.data["global_power_sensor"] == ""
+        assert entry.data["notify_entity"] == ""
+
     async def test_load_form_shows_saved_entities(
         self, hass, setup_integration
     ):

@@ -577,6 +577,10 @@ class PowerControlOptionsFlow(OptionsFlow):
             if user_input[CONF_THRESHOLD_IMMEDIATE] <= user_input[CONF_THRESHOLD_DELAYED]:
                 errors["base"] = "threshold_order"
             else:
+                # A cleared optional field is absent from user_input, so
+                # update() alone would silently keep the previous value.
+                for key in (CONF_GLOBAL_POWER_SENSOR, CONF_NOTIFY_ENTITY):
+                    user_input.setdefault(key, "")
                 self._data.update(user_input)
                 return await self.async_step_num_loads()
 
