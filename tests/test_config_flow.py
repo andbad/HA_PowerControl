@@ -311,6 +311,45 @@ class TestOptionsFlowFixes:
 
         return result
 
+    async def test_options_flow_renames_swapped_sensors(
+        self, hass, setup_integration
+    ):
+        """After move_load, two sensors want each other's entity_id (#104).
+
+        The options flow must still align both with their load names instead
+        of failing on the collision and leaving them crossed.
+        """
+        from homeassistant.helpers import entity_registry as er
+
+        hass, _, entry = setup_integration
+        registry = er.async_get(hass)
+
+        def entity_id_at(index):
+            return registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{entry.entry_id}_load_{index}_suspended"
+            )
+
+        id_0, id_1 = entity_id_at(0), entity_id_at(1)
+
+        await hass.services.async_call(
+            DOMAIN, "move_load", {"load_index": 0, "direction": "down"}, blocking=True
+        )
+        await hass.async_block_till_done()
+        # Positions swapped, entity_ids did not: they are now crossed.
+        assert entity_id_at(0) == id_0
+
+        result = await self._run_options_flow(
+            hass, entry,
+            global_data=GLOBAL_STEP_DATA,
+            num_loads=3,
+            loads_data=[dict(load) for load in entry.data["loads"]],
+        )
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert entity_id_at(0) == id_1
+        assert entity_id_at(1) == id_0
+
     async def test_load_form_shows_saved_entities(
         self, hass, setup_integration
     ):
