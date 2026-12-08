@@ -562,35 +562,41 @@ class PowerControlCoordinator(DataUpdateCoordinator[PowerControlData]):
         retries: int = 2,
         retry_delay_s: float = 0.5,
     ) -> bool:
-        """Call switch.turn_on/off with retry on failure.
+        """Call <domain>.turn_on/off with retry on failure.
+
+        The service domain follows the entity: loads may be lights as well as
+        switches (the config flow allows both). Calling switch.turn_off on a
+        light does not raise — HA only logs the entity as missing — so the
+        load stayed on while being reported as shed.
 
         Returns True on success, False if all attempts fail.
         """
+        domain = entity_id.split(".", 1)[0]
         for attempt in range(1, retries + 2):  # 1 … retries+1
             try:
                 await self.hass.services.async_call(
-                    "switch",
+                    domain,
                     action,
                     {"entity_id": entity_id},
                     blocking=True,
                 )
                 if attempt > 1:
                     _LOGGER.info(
-                        "[%s] switch.%s %s succeeded on attempt %d",
-                        DOMAIN, action, entity_id, attempt,
+                        "[%s] %s.%s %s succeeded on attempt %d",
+                        DOMAIN, domain, action, entity_id, attempt,
                     )
                 return True
             except Exception as exc:  # noqa: BLE001
                 if attempt <= retries:
                     _LOGGER.warning(
-                        "[%s] switch.%s %s failed (attempt %d/%d): %s — retrying in %.0f s",
-                        DOMAIN, action, entity_id, attempt, retries + 1, exc, retry_delay_s,
+                        "[%s] %s.%s %s failed (attempt %d/%d): %s — retrying in %.0f s",
+                        DOMAIN, domain, action, entity_id, attempt, retries + 1, exc, retry_delay_s,
                     )
                     await asyncio.sleep(retry_delay_s)
                 else:
                     _LOGGER.error(
-                        "[%s] switch.%s %s failed after %d attempts: %s — skipping load",
-                        DOMAIN, action, entity_id, retries + 1, exc,
+                        "[%s] %s.%s %s failed after %d attempts: %s — skipping load",
+                        DOMAIN, domain, action, entity_id, retries + 1, exc,
                     )
         return False
 
