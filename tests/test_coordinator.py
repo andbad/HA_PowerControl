@@ -749,6 +749,20 @@ class TestCallSwitch:
         assert mock_hass.services.async_call.call_count == 1
 
     @pytest.mark.asyncio
+    async def test_uses_entity_domain_for_lights(self, mock_hass, mock_config_entry):
+        """A light load must be switched with light.*, not switch.*.
+
+        switch.turn_off on a light entity does not raise: HA just logs it as
+        missing, so the load stayed on while Power Control reported it shed.
+        """
+        coord = make_coordinator(mock_hass, mock_config_entry)
+        mock_hass.services.async_call = AsyncMock()
+        assert await coord._call_switch("turn_off", "light.presa_bagno") is True
+        mock_hass.services.async_call.assert_called_once_with(
+            "light", "turn_off", {"entity_id": "light.presa_bagno"}, blocking=True
+        )
+
+    @pytest.mark.asyncio
     async def test_retry_on_failure_then_success(self, mock_hass, mock_config_entry):
         coord = make_coordinator(mock_hass, mock_config_entry)
         mock_hass.services.async_call = AsyncMock(

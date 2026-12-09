@@ -577,6 +577,10 @@ class PowerControlOptionsFlow(OptionsFlow):
             if user_input[CONF_THRESHOLD_IMMEDIATE] <= user_input[CONF_THRESHOLD_DELAYED]:
                 errors["base"] = "threshold_order"
             else:
+                # A cleared optional field is absent from user_input, so
+                # update() alone would silently keep the previous value.
+                for key in (CONF_GLOBAL_POWER_SENSOR, CONF_NOTIFY_ENTITY):
+                    user_input.setdefault(key, "")
                 self._data.update(user_input)
                 return await self.async_step_num_loads()
 
@@ -690,11 +694,16 @@ class PowerControlOptionsFlow(OptionsFlow):
         HA keeps the old entity_id until explicitly updated. This method aligns
         entity_ids with the current load names so the auto-generated dashboard
         finds the correct entities after reconfigure.
+
+        The per-load sensors are positional, so after move_load two sensors can
+        each want the other's entity_id (A→B while B still holds it, see #104).
+        Renaming through temporary ids first avoids that collision.
         """
         registry = er.async_get(self.hass)
         entry_id = self.config_entry.entry_id
         loads_cfg = self._data.get(CONF_LOADS, [])
 
+        pending: list[tuple[str, str]] = []
         for i, load_cfg in enumerate(loads_cfg):
             unique_id = f"{entry_id}_load_{i}_suspended"
             current_entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
@@ -708,16 +717,34 @@ class PowerControlOptionsFlow(OptionsFlow):
             )
 
             if current_entity_id != expected_entity_id:
-                try:
-                    registry.async_update_entity(
-                        current_entity_id, new_entity_id=expected_entity_id
-                    )
-                    _LOGGER.debug(
-                        "[%s] Renamed sensor entity_id: %s → %s",
-                        DOMAIN, current_entity_id, expected_entity_id,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    _LOGGER.warning(
-                        "[%s] Could not rename sensor entity_id %s → %s: %s",
-                        DOMAIN, current_entity_id, expected_entity_id, exc,
-                    )
+                pending.append((current_entity_id, expected_entity_id))
+
+        # Pass 1: move every sensor that needs a new id out of the way.
+        staged: list[tuple[str, str]] = []
+        for current_entity_id, expected_entity_id in pending:
+            temp_entity_id = f"{expected_entity_id}_renaming"
+            try:
+                registry.async_update_entity(
+                    current_entity_id, new_entity_id=temp_entity_id
+                )
+                staged.append((temp_entity_id, expected_entity_id))
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.warning(
+                    "[%s] Could not rename sensor entity_id %s → %s: %s",
+                    DOMAIN, current_entity_id, temp_entity_id, exc,
+                )
+
+        # Pass 2: the target ids are now free (unless taken by a foreign entity).
+        for temp_entity_id, expected_entity_id in staged:
+            try:
+                registry.async_update_entity(
+                    temp_entity_id, new_entity_id=expected_entity_id
+                )
+                _LOGGER.debug(
+                    "[%s] Renamed sensor entity_id → %s", DOMAIN, expected_entity_id,
+                )
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.warning(
+                    "[%s] Could not rename sensor entity_id %s → %s: %s",
+                    DOMAIN, temp_entity_id, expected_entity_id, exc,
+                )
