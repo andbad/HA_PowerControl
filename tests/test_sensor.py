@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.helpers import device_registry as dr
 
 
 class TestGlobalSensors:
@@ -182,9 +183,7 @@ class TestDeviceGrouping:
         """All Power Control entities must belong to a single device."""
         from custom_components.power_control.const import DOMAIN
         _, _, entry = setup_integration
-        devices = device_registry.devices.get_devices_for_config_entry_id(
-            entry.entry_id
-        )
+        devices = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
         assert len(devices) == 1
 
     async def test_device_has_correct_name(
@@ -192,9 +191,7 @@ class TestDeviceGrouping:
     ):
         """The device must be named after the instance_name config value."""
         _, _, entry = setup_integration
-        devices = device_registry.devices.get_devices_for_config_entry_id(
-            entry.entry_id
-        )
+        devices = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
         device = list(devices)[0]
         assert device.name == "Power Control"
 
